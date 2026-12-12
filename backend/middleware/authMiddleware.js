@@ -1,6 +1,3 @@
-
-module.exports = verifyAdminToken;
-
 const jwt = require("jsonwebtoken");
 
 function verifyAdminToken(req, res, next) {
@@ -27,4 +24,4 @@ function verifyAdminToken(req, res, next) {
   }
 }
 
-module.exports = verifyAdminToken;
+module.exports = { verifyAdminToken };
