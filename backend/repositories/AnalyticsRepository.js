@@ -1,11 +1,25 @@
 const {
-  Student,Company,Internship,Application,Resume,NotificationLog,SystemSettings,} = require("../models");
+  Student,
+  Company,
+  Internship,
+  Application,
+  Resume,
+  NotificationLog,
+  PlatformSettings,
+} = require("../models");
 
 class AnalyticsRepository {
   async getOverviewMetrics() {
     const [
-      totalStudents,totalCompanies,verifiedCompanies,pendingCompanies,totalInternships,totalApplications,
-      placedStudents,recentApplications,] = await Promise.all([
+      totalStudents,
+      totalCompanies,
+      verifiedCompanies,
+      pendingCompanies,
+      totalInternships,
+      totalApplications,
+      placedStudents,
+      recentApplications,
+    ] = await Promise.all([
       Student.countDocuments(),
       Company.countDocuments(),
       Company.countDocuments({ verified: true }),
@@ -59,11 +73,12 @@ class AnalyticsRepository {
       statusBreakdown,
       modeBreakdown,
       topSkills,
+      industryBreakdown,
       monthlyGrowth,
       matchScoreAgg,
       totalNotifications,
     ] = await Promise.all([
-      // Chart 1: Application Funnel Breakdown (APPLIED, SHORTLISTED, SELECTED, REJECTED)
+      // Chart 1: Application Funnel Breakdown (MATCHED, APPLIED, INTERVIEW, SELECTED, REJECTED)
       Application.aggregate([
         { $group: { _id: "$status", count: { $sum: 1 } } },
         { $sort: { count: -1 } },
@@ -71,7 +86,12 @@ class AnalyticsRepository {
 
       // Chart 2: Internship Mode Breakdown (Remote, Hybrid, On-site)
       Internship.aggregate([
-        { $group: { _id: { $ifNull: ["$internship_mode", "Unspecified"] }, count: { $sum: 1 } } },
+        {
+          $group: {
+            _id: { $ifNull: ["$internship_mode", "Unspecified"] },
+            count: { $sum: 1 },
+          },
+        },
         { $sort: { count: -1 } },
       ]),
 
@@ -83,7 +103,20 @@ class AnalyticsRepository {
         { $limit: 8 },
       ]),
 
-      // Chart 4: Monthly Application Trend
+      // Chart 4: Verified Organisations by Industry
+      Company.aggregate([
+        { $match: { verified: true } },
+        {
+          $group: {
+            _id: { $ifNull: ["$industry", "Technology"] },
+            count: { $sum: 1 },
+          },
+        },
+        { $sort: { count: -1 } },
+        { $limit: 6 },
+      ]),
+
+      // Monthly Application Trend
       Application.aggregate([
         {
           $group: {
@@ -116,6 +149,10 @@ class AnalyticsRepository {
         label: item._id,
         value: item.count,
       })),
+      industries: industryBreakdown.map((item) => ({
+        label: item._id,
+        value: item.count,
+      })),
       monthlyApplications: monthlyGrowth.map((item) => ({
         month: item._id,
         count: item.count,
@@ -129,31 +166,30 @@ class AnalyticsRepository {
   }
 
   async getSettings() {
-    let settings = await SystemSettings.findOne({ key: "global" }).lean();
+    let settings = await PlatformSettings.findById("global_config").lean();
     if (!settings) {
-      settings = await SystemSettings.create({
-        key: "global",
-        platform_name: "InternHub Management",
-        auto_approve_companies: false,
-        min_match_score_threshold: 60,
-        max_applications_per_student: 10,
+      settings = await PlatformSettings.create({
+        _id: "global_config",
+        min_match_score_threshold: 65,
+        university_min_cgpa: 2.5,
+        require_company_approval: true,
+        enable_email_notifications: true,
         maintenance_mode: false,
       });
     }
     return settings;
   }
 
-  async updateSettings(updates, adminId) {
-    return SystemSettings.findOneAndUpdate(
-      { key: "global" },
+  async updateSettings(updates) {
+    return PlatformSettings.findByIdAndUpdate(
+      "global_config",
       {
         $set: {
           ...updates,
-          updated_by: adminId,
           updated_at: new Date(),
         },
       },
-      { new: true, upsert: true }
+      { new: true, upsert: true, runValidators: true }
     );
   }
 }

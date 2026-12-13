@@ -3,7 +3,6 @@ const StudentRepository = require("../repositories/StudentRepository");
 const AnalyticsRepository = require("../repositories/AnalyticsRepository");
 
 class ManagementService {
-
   // 1. OVERVIEW & ANALYTICS
   async getDashboardOverview() {
     return AnalyticsRepository.getOverviewMetrics();
@@ -14,8 +13,7 @@ class ManagementService {
   }
 
   // 2. COMPANY VERIFICATION & GOVERNANCE
-  async listCompanies({ status, search } = {})
-   {
+  async listCompanies({ status, search } = {}) {
     let companies =
       status === "PENDING"
         ? await CompanyRepository.getPendingCompanies()
@@ -30,7 +28,7 @@ class ManagementService {
       companies = companies.filter(
         (c) =>
           (c.company_name && c.company_name.toLowerCase().includes(q)) ||
-          (c.email && c.email.toLowerCase().includes(q)) ||
+          (c.contact_email && c.contact_email.toLowerCase().includes(q)) ||
           (c.industry && c.industry.toLowerCase().includes(q))
       );
     }
@@ -70,7 +68,6 @@ class ManagementService {
       deletedInternshipsCount: result.deletedInternshipsCount,
     };
   }
-
 
   // 3. STUDENT DIRECTORY & REMOVAL
   async listStudents({ search } = {}) {
@@ -118,20 +115,8 @@ class ManagementService {
     return AnalyticsRepository.getSettings();
   }
 
-async updatePlatformSettings(data, adminId) {
+  async updatePlatformSettings(data) {
     const cleanData = {};
-
-    if (data.platform_name) {
-      cleanData.platform_name = data.platform_name.trim();
-    }
-
-    if (typeof data.auto_approve_companies === "boolean") {
-      cleanData.auto_approve_companies = data.auto_approve_companies;
-    }
-
-    if (typeof data.maintenance_mode === "boolean") {
-      cleanData.maintenance_mode = data.maintenance_mode;
-    }
 
     if (data.min_match_score_threshold !== undefined) {
       const score = Number(data.min_match_score_threshold);
@@ -143,16 +128,30 @@ async updatePlatformSettings(data, adminId) {
       cleanData.min_match_score_threshold = score;
     }
 
-    if (data.max_applications_per_student !== undefined) {
-      const limit = Number(data.max_applications_per_student);
-      if (limit < 1 || limit > 50 || Number.isNaN(limit)) {
-        const err = new Error("Max applications must be between 1 and 50.");
+    if (data.university_min_cgpa !== undefined) {
+      const cgpa = Number(data.university_min_cgpa);
+      if (cgpa < 0 || cgpa > 4 || Number.isNaN(cgpa)) {
+        const err = new Error("Minimum CGPA must be between 0 and 4.0.");
         err.statusCode = 400;
         throw err;
       }
-      cleanData.max_applications_per_student = limit;
+      cleanData.university_min_cgpa = cgpa;
     }
 
-    return AnalyticsRepository.updateSettings(cleanData, adminId);}}
+    if (typeof data.require_company_approval === "boolean") {
+      cleanData.require_company_approval = data.require_company_approval;
+    }
+
+    if (typeof data.enable_email_notifications === "boolean") {
+      cleanData.enable_email_notifications = data.enable_email_notifications;
+    }
+
+    if (typeof data.maintenance_mode === "boolean") {
+      cleanData.maintenance_mode = data.maintenance_mode;
+    }
+
+    return AnalyticsRepository.updateSettings(cleanData);
+  }
+}
 
 module.exports = new ManagementService();

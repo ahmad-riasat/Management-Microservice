@@ -30,7 +30,7 @@ export default function Settings() {
   const fetchSettings = async () => {
     setLoading(true);
     try {
-      const res = await axiosClient.get("/admin/settings");
+      const res = await axiosClient.get("/settings");
       const s = res.data.settings || res.data;
       if (s) {
         setSettings({
@@ -52,7 +52,7 @@ export default function Settings() {
     setSaving(true);
     setSettingsSavedMsg("");
     try {
-      await axiosClient.put("/admin/settings", {
+      await axiosClient.put("/settings", {
         minCgpa: Number(settings.minCgpa),
         matchScoreThreshold: Number(settings.matchScoreThreshold),
         requireCompanyApproval: Boolean(settings.requireCompanyApproval),
@@ -74,7 +74,7 @@ export default function Settings() {
     setInviteError("");
 
     try {
-      await axiosClient.post("/admin/invite", inviteForm);
+      await axiosClient.post("/invite", inviteForm);
       setInviteMsg(`Administrator account created for ${inviteForm.email}.`);
       setInviteForm({
         name: "",

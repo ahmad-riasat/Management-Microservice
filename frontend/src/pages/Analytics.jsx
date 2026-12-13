@@ -3,12 +3,21 @@ import { Download } from "lucide-react";
 import axiosClient from "../api/axiosClient";
 
 const toBucket = (value, max) => {
-  const pct = Math.round((value / Math.max(max, 1)) * 10) * 10;
+  if (!value || max <= 0) return 10;
+  const pct = Math.round((value / max) * 10) * 10;
   return Math.min(100, Math.max(10, pct));
 };
 
 const SWATCH_CLASSES = ["swatch-blue", "swatch-purple", "swatch-green"];
 const STROKE_COLORS = ["#1d4ed8", "#7e22ce", "#15803d"];
+
+const STAGE_LABELS = {
+  MATCHED: "Matched",
+  APPLIED: "Applied",
+  INTERVIEW: "Interviewing",
+  SELECTED: "Selected / Hired",
+  REJECTED: "Rejected",
+};
 
 export default function Analytics() {
   const [data, setData] = useState({
@@ -26,37 +35,30 @@ export default function Analytics() {
   const fetchAnalytics = async () => {
     setLoading(true);
     try {
-      const res = await axiosClient.get("/admin/analytics");
+      const res = await axiosClient.get("/analytics");
       const payload = res.data || {};
+
       setData({
-        funnel: payload.funnel || [
-          { stage: "Submitted", count: 1420 },
-          { stage: "Shortlisted", count: 640 },
-          { stage: "Interviewing", count: 310 },
-          { stage: "Accepted / Hired", count: 185 },
-        ],
-        modes: payload.modes || [
-          { label: "Remote", count: 148 },
-          { label: "Hybrid", count: 102 },
-          { label: "On-site", count: 76 },
-        ],
-        topSkills: payload.topSkills || [
-          { skill: "React / Next.js", count: 142 },
-          { skill: "Node.js / Express", count: 118 },
-          { skill: "Python / Data", count: 96 },
-          { skill: "UI/UX Figma", count: 74 },
-          { skill: "MongoDB / SQL", count: 68 },
-        ],
-        industries: payload.industries || [
-          { industry: "Tech", count: 78 },
-          { industry: "Finance", count: 34 },
-          { industry: "Health", count: 29 },
-          { industry: "Design", count: 25 },
-          { industry: "Energy", count: 18 },
-        ],
+        funnel: (payload.applicationFunnel || []).map((item) => ({
+          stage: STAGE_LABELS[item.label] || item.label || "Unknown",
+          count: Number(item.value ?? item.count ?? 0),
+        })),
+        modes: (payload.internshipModes || []).map((item) => ({
+          label: item.label || "Unspecified",
+          count: Number(item.value ?? item.count ?? 0),
+        })),
+        topSkills: (payload.topSkills || []).map((item) => ({
+          skill: item.label || item.skill || "Skill",
+          count: Number(item.value ?? item.count ?? 0),
+        })),
+        industries: (payload.industries || []).map((item) => ({
+          industry: item.label || item.industry || "Other",
+          count: Number(item.value ?? item.count ?? 0),
+        })),
       });
     } catch (err) {
       console.error("Failed to fetch analytics:", err);
+      setData({ funnel: [], modes: [], topSkills: [], industries: [] });
     } finally {
       setLoading(false);
     }
@@ -65,7 +67,8 @@ export default function Analytics() {
   const maxFunnel = Math.max(...data.funnel.map((f) => f.count), 1);
   const maxSkill = Math.max(...data.topSkills.map((s) => s.count), 1);
   const maxIndustry = Math.max(...data.industries.map((i) => i.count), 1);
-  const totalModes = data.modes.reduce((sum, m) => sum + m.count, 0) || 1;
+  const totalModesCount = data.modes.reduce((sum, m) => sum + m.count, 0);
+  const safeTotalModes = totalModesCount || 1;
 
   const radius = 52;
   const circumference = 2 * Math.PI * radius;
@@ -103,25 +106,31 @@ export default function Analytics() {
               Student progression across hiring stages.
             </p>
 
-            <div className="flex-col gap-3">
-              {data.funnel.map((item) => {
-                const pct = Math.round((item.count / maxFunnel) * 100);
-                const bucket = toBucket(item.count, maxFunnel);
-                return (
-                  <div key={item.stage}>
-                    <div className="flex-between text-sm mb-1">
-                      <span className="font-semibold">{item.stage}</span>
-                      <span className="text-secondary">
-                        {item.count.toLocaleString()} ({pct}%)
-                      </span>
+            {data.funnel.length === 0 ? (
+              <p className="text-sm text-muted py-4">
+                No application records in database yet.
+              </p>
+            ) : (
+              <div className="flex-col gap-3">
+                {data.funnel.map((item) => {
+                  const pct = Math.round((item.count / maxFunnel) * 100);
+                  const bucket = toBucket(item.count, maxFunnel);
+                  return (
+                    <div key={item.stage}>
+                      <div className="flex-between text-sm mb-1">
+                        <span className="font-semibold">{item.stage}</span>
+                        <span className="text-secondary">
+                          {item.count.toLocaleString()} ({pct}%)
+                        </span>
+                      </div>
+                      <div className="progress-track">
+                        <div className={`progress-fill-primary w-${bucket}`} />
+                      </div>
                     </div>
-                    <div className="progress-track">
-                      <div className={`progress-fill-primary w-${bucket}`} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* 2. Internship Modes (Pure SVG Donut Chart) */}
@@ -131,96 +140,108 @@ export default function Analytics() {
               Distribution of active listings by work arrangement.
             </p>
 
-            <div className="flex-row gap-4 py-4">
-              <svg width="140" height="140" viewBox="0 0 140 140">
-                <g transform="rotate(-90 70 70)">
-                  {data.modes.map((m, idx) => {
-                    const fraction = m.count / totalModes;
-                    const strokeDasharray = `${fraction * circumference} ${circumference}`;
-                    const strokeDashoffset = -cumulativeOffset;
-                    cumulativeOffset += fraction * circumference;
+            {data.modes.length === 0 ? (
+              <p className="text-sm text-muted py-4">
+                No internship listings in database yet.
+              </p>
+            ) : (
+              <div className="flex-row gap-4 py-4">
+                <svg width="140" height="140" viewBox="0 0 140 140">
+                  <g transform="rotate(-90 70 70)">
+                    {data.modes.map((m, idx) => {
+                      const fraction = m.count / safeTotalModes;
+                      const strokeDasharray = `${fraction * circumference} ${circumference}`;
+                      const strokeDashoffset = -cumulativeOffset;
+                      cumulativeOffset += fraction * circumference;
 
-                    return (
-                      <circle
-                        key={m.label}
-                        cx="70"
-                        cy="70"
-                        r={radius}
-                        fill="transparent"
-                        stroke={STROKE_COLORS[idx % STROKE_COLORS.length]}
-                        strokeWidth="18"
-                        strokeDasharray={strokeDasharray}
-                        strokeDashoffset={strokeDashoffset}
-                      />
-                    );
-                  })}
-                </g>
-                <text
-                  x="70"
-                  y="68"
-                  textAnchor="middle"
-                  fontSize="18"
-                  fontWeight="700"
-                  fill="currentColor"
-                >
-                  {totalModes}
-                </text>
-                <text
-                  x="70"
-                  y="84"
-                  textAnchor="middle"
-                  fontSize="10"
-                  fill="gray"
-                >
-                  LISTINGS
-                </text>
-              </svg>
+                      return (
+                        <circle
+                          key={m.label}
+                          cx="70"
+                          cy="70"
+                          r={radius}
+                          fill="transparent"
+                          stroke={STROKE_COLORS[idx % STROKE_COLORS.length]}
+                          strokeWidth="18"
+                          strokeDasharray={strokeDasharray}
+                          strokeDashoffset={strokeDashoffset}
+                        />
+                      );
+                    })}
+                  </g>
+                  <text
+                    x="70"
+                    y="68"
+                    textAnchor="middle"
+                    fontSize="18"
+                    fontWeight="700"
+                    fill="currentColor"
+                  >
+                    {totalModesCount}
+                  </text>
+                  <text
+                    x="70"
+                    y="84"
+                    textAnchor="middle"
+                    fontSize="10"
+                    fill="gray"
+                  >
+                    LISTINGS
+                  </text>
+                </svg>
 
-              <div className="flex-col flex-1 gap-3">
-                {data.modes.map((m, idx) => (
-                  <div key={m.label} className="flex-between text-sm">
-                    <div className="flex-row gap-2">
-                      <span
-                        className={`legend-swatch ${
-                          SWATCH_CLASSES[idx % SWATCH_CLASSES.length]
-                        }`}
-                      />
-                      <span className="font-medium">{m.label}</span>
+                <div className="flex-col flex-1 gap-3">
+                  {data.modes.map((m, idx) => (
+                    <div key={m.label} className="flex-between text-sm">
+                      <div className="flex-row gap-2">
+                        <span
+                          className={`legend-swatch ${
+                            SWATCH_CLASSES[idx % SWATCH_CLASSES.length]
+                          }`}
+                        />
+                        <span className="font-medium">{m.label}</span>
+                      </div>
+                      <strong>
+                        {m.count} ({Math.round((m.count / safeTotalModes) * 100)}%)
+                      </strong>
                     </div>
-                    <strong>
-                      {m.count} ({Math.round((m.count / totalModes) * 100)}%)
-                    </strong>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* 3. Top Demanded Skills */}
           <div className="card card-padded">
             <h2 className="text-lg font-bold mb-1">Top demanded skills</h2>
             <p className="text-xs text-secondary mb-4">
-              Most requested technical & product skills across internships.
+              Most common technical & product skills across student resumes.
             </p>
 
-            <div className="flex-col gap-3">
-              {data.topSkills.map((item) => {
-                const bucket = toBucket(item.count, maxSkill);
-                return (
-                  <div key={item.skill}>
-                    <div className="flex-between text-sm mb-1">
-                      <span className="font-semibold">{item.skill}</span>
-                      <span className="text-muted">
-                        {item.count} internships
-                      </span>
+            {data.topSkills.length === 0 ? (
+              <p className="text-sm text-muted py-4">
+                No resume skills recorded in database yet.
+              </p>
+            ) : (
+              <div className="flex-col gap-3">
+                {data.topSkills.map((item) => {
+                  const bucket = toBucket(item.count, maxSkill);
+                  return (
+                    <div key={item.skill}>
+                      <div className="flex-between text-sm mb-1">
+                        <span className="font-semibold">{item.skill}</span>
+                        <span className="text-muted">
+                          {item.count} {item.count === 1 ? "resume" : "resumes"}
+                        </span>
+                      </div>
+                      <div className="progress-track">
+                        <div className={`progress-fill-purple w-${bucket}`} />
+                      </div>
                     </div>
-                    <div className="progress-track">
-                      <div className={`progress-fill-purple w-${bucket}`} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* 4. Organisations by Industry */}
@@ -232,25 +253,35 @@ export default function Analytics() {
               Verified employer breakdown by sector.
             </p>
 
-            <div className="column-chart">
-              {data.industries.map((item) => {
-                const bucket = toBucket(item.count, maxIndustry);
-                return (
-                  <div key={item.industry} className="column-item">
-                    <span className="text-xs font-bold mb-1">{item.count}</span>
-                    <div className={`column-bar h-${bucket}`} />
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="column-labels">
-              {data.industries.map((item) => (
-                <div key={item.industry} className="column-label">
-                  {item.industry}
+            {data.industries.length === 0 ? (
+              <p className="text-sm text-muted py-4">
+                No verified organisations in database yet.
+              </p>
+            ) : (
+              <>
+                <div className="column-chart">
+                  {data.industries.map((item) => {
+                    const bucket = toBucket(item.count, maxIndustry);
+                    return (
+                      <div key={item.industry} className="column-item">
+                        <span className="text-xs font-bold mb-1">
+                          {item.count}
+                        </span>
+                        <div className={`column-bar h-${bucket}`} />
+                      </div>
+                    );
+                  })}
                 </div>
-              ))}
-            </div>
+
+                <div className="column-labels">
+                  {data.industries.map((item) => (
+                    <div key={item.industry} className="column-label">
+                      {item.industry}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

@@ -31,7 +31,7 @@ export default function Students() {
   const fetchStudents = async () => {
     setLoading(true);
     try {
-      const res = await axiosClient.get("/admin/students");
+      const res = await axiosClient.get("/students");
       setStudents(res.data.students || res.data || []);
     } catch (err) {
       console.error("Failed to fetch students:", err);
@@ -50,7 +50,7 @@ export default function Students() {
     setModalLoading(true);
 
     try {
-      const res = await axiosClient.get(`/admin/students/${student._id}`);
+      const res = await axiosClient.get(`/students/${student._id}`);
       const data = res.data;
       setSelectedStudent(data.student || student);
       setStudentDetails({
@@ -74,7 +74,7 @@ export default function Students() {
 
     setDeleting(true);
     try {
-      await axiosClient.delete(`/admin/students/${studentId}`);
+      await axiosClient.delete(`/students/${studentId}`);
       setSelectedStudent(null);
       fetchStudents();
     } catch (err) {

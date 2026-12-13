@@ -22,6 +22,7 @@ export default function Dashboard() {
     students: 0,
     organizations: 0,
     activeInternships: 0,
+    pendingCompanies: 0,
   });
   const [pendingCompanies, setPendingCompanies] = useState([]);
   const [selectedCompany, setSelectedCompany] = useState(null);
@@ -36,22 +37,20 @@ export default function Dashboard() {
     setLoading(true);
     try {
       const [overviewRes, companiesRes] = await Promise.all([
-        axiosClient.get("/admin/overview"),
-        axiosClient.get("/admin/companies"),
+        axiosClient.get("/overview"),
+        axiosClient.get("/companies"),
       ]);
 
-      const overview = overviewRes.data;
+      const kpis = overviewRes.data?.kpis || overviewRes.data || {};
       setStats({
-        students: overview.totalStudents ?? overview.students ?? 0,
-        organizations: overview.totalCompanies ?? overview.organizations ?? 0,
-        activeInternships:
-          overview.activeInternships ?? overview.liveInternships ?? 0,
+        students: kpis.totalStudents ?? 0,
+        organizations: kpis.totalCompanies ?? 0,
+        activeInternships: kpis.totalInternships ?? 0,
+        pendingCompanies: kpis.pendingCompanies ?? 0,
       });
 
-      const allCompanies = companiesRes.data.companies || companiesRes.data || [];
-      const pending = allCompanies.filter(
-        (c) => !c.isApproved && c.status !== "Approved"
-      );
+      const allCompanies = companiesRes.data?.companies || companiesRes.data || [];
+      const pending = allCompanies.filter((c) => !c.verified);
       setPendingCompanies(pending.slice(0, 4));
     } catch (err) {
       console.error("Failed to load overview:", err);
@@ -63,7 +62,7 @@ export default function Dashboard() {
   const handleApprove = async (companyId) => {
     setActionLoading(true);
     try {
-      await axiosClient.patch(`/admin/companies/${companyId}/approve`);
+      await axiosClient.patch(`/companies/${companyId}/approve`);
       setSelectedCompany(null);
       fetchOverviewData();
     } catch (err) {
@@ -77,7 +76,7 @@ export default function Dashboard() {
     if (!window.confirm("Reject and remove this organisation?")) return;
     setActionLoading(true);
     try {
-      await axiosClient.delete(`/admin/companies/${companyId}`);
+      await axiosClient.delete(`/companies/${companyId}`);
       setSelectedCompany(null);
       fetchOverviewData();
     } catch (err) {
@@ -146,7 +145,7 @@ export default function Dashboard() {
                 {loading ? "—" : stats.organizations.toLocaleString()}
               </div>
               <div className="text-xs text-muted">
-                {pendingCompanies.length} awaiting review
+                {stats.pendingCompanies} awaiting review
               </div>
             </div>
           </div>
@@ -200,30 +199,33 @@ export default function Dashboard() {
             </p>
           ) : (
             <div className="flex-col">
-              {pendingCompanies.map((company) => (
-                <div key={company._id} className="list-row">
-                  <div className="entity-cell">
-                    <div className="entity-avatar">
-                      {(company.name || "C")[0].toUpperCase()}
-                    </div>
-                    <div>
-                      <div className="font-semibold text-md">{company.name}</div>
-                      <div className="text-xs text-muted">
-                        {company.industry || "Technology"} ·{" "}
-                        {company.location || "Remote"}
+              {pendingCompanies.map((company) => {
+                const companyName = company.company_name || company.name || "Company";
+                return (
+                  <div key={company._id} className="list-row">
+                    <div className="entity-cell">
+                      <div className="entity-avatar">
+                        {companyName[0].toUpperCase()}
+                      </div>
+                      <div>
+                        <div className="font-semibold text-md">{companyName}</div>
+                        <div className="text-xs text-muted">
+                          {company.industry || "Technology"} ·{" "}
+                          {company.location || "Remote"}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() => setSelectedCompany(company)}
-                  >
-                    Review
-                  </button>
-                </div>
-              ))}
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => setSelectedCompany(company)}
+                    >
+                      Review
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -278,72 +280,87 @@ export default function Dashboard() {
       </div>
 
       {/* Review Organisation Modal */}
-      {selectedCompany && (
-        <div className="modal-backdrop">
-          <div className="card card-padded modal-card">
-            <div className="flex-between mb-3">
-              <h3 className="text-lg font-bold">Review Organisation</h3>
-              <button
-                type="button"
-                onClick={() => setSelectedCompany(null)}
-                className="icon-btn"
-              >
-                <X size={20} />
-              </button>
-            </div>
+      {selectedCompany && (() => {
+        const companyEmail = selectedCompany.contact_email || selectedCompany.email;
+        const hasEmail = Boolean(companyEmail && companyEmail.trim());
 
-            <div className="form-stack mb-4">
-              <div>
-                <div className="text-xs text-muted">Company Name</div>
-                <div className="font-semibold">{selectedCompany.name}</div>
+        return (
+          <div className="modal-backdrop">
+            <div className="card card-padded modal-card">
+              <div className="flex-between mb-3">
+                <h3 className="text-lg font-bold">Review Organisation</h3>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCompany(null)}
+                  className="icon-btn"
+                >
+                  <X size={20} />
+                </button>
               </div>
-              <div>
-                <div className="text-xs text-muted">Email</div>
-                <div>{selectedCompany.email || "—"}</div>
-              </div>
-              <div className="grid-2">
-                <div>
-                  <div className="text-xs text-muted">Industry</div>
-                  <div>{selectedCompany.industry || "Technology"}</div>
-                </div>
-                <div>
-                  <div className="text-xs text-muted">Location</div>
-                  <div>{selectedCompany.location || "Remote"}</div>
-                </div>
-              </div>
-              {selectedCompany.description && (
-                <div>
-                  <div className="text-xs text-muted">About</div>
-                  <p className="text-sm text-secondary">
-                    {selectedCompany.description}
-                  </p>
+
+              {!hasEmail && (
+                <div className="alert-error mb-3">
+                  <span>Cannot approve: Company contact email is missing.</span>
                 </div>
               )}
-            </div>
 
-            <div className="modal-footer">
-              <button
-                type="button"
-                className="btn btn-danger-outline"
-                disabled={actionLoading}
-                onClick={() => handleReject(selectedCompany._id)}
-              >
-                <XCircle size={16} />
-                <span>Reject</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={actionLoading}
-                onClick={() => handleApprove(selectedCompany._id)}
-              >
-                <CheckCircle2 size={16} />
-                <span>{actionLoading ? "Saving..." : "Approve Organisation"}</span>
-              </button>
+              <div className="form-stack mb-4">
+                <div>
+                  <div className="text-xs text-muted">Company Name</div>
+                  <div className="font-semibold">
+                    {selectedCompany.company_name || selectedCompany.name}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-muted">Email</div>
+                  <div>{companyEmail || "—"}</div>
+                </div>
+                <div className="grid-2">
+                  <div>
+                    <div className="text-xs text-muted">Industry</div>
+                    <div>{selectedCompany.industry || "Technology"}</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-muted">Location</div>
+                    <div>{selectedCompany.location || "Remote"}</div>
+                  </div>
+                </div>
+                {selectedCompany.website && (
+                  <div>
+                    <div className="text-xs text-muted">Website</div>
+                    <div className="text-sm text-secondary">
+                      {selectedCompany.website}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-danger-outline"
+                  disabled={actionLoading}
+                  onClick={() => handleReject(selectedCompany._id)}
+                >
+                  <XCircle size={16} />
+                  <span>Reject</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={actionLoading || !hasEmail}
+                  onClick={() => handleApprove(selectedCompany._id)}
+                >
+                  <CheckCircle2 size={16} />
+                  <span>
+                    {actionLoading ? "Saving..." : "Approve Organisation"}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

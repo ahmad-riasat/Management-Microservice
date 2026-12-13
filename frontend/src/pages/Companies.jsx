@@ -8,6 +8,7 @@ import {
   Users,
   MapPin,
   Mail,
+  Globe,
 } from "lucide-react";
 import axiosClient from "../api/axiosClient";
 
@@ -30,8 +31,8 @@ export default function Companies() {
   const fetchCompanies = async () => {
     setLoading(true);
     try {
-      const res = await axiosClient.get("/admin/companies");
-      setCompanies(res.data.companies || res.data || []);
+      const res = await axiosClient.get("/companies");
+      setCompanies(res.data?.companies || res.data || []);
     } catch (err) {
       console.error("Failed to fetch companies:", err);
     } finally {
@@ -44,13 +45,13 @@ export default function Companies() {
     setActiveInterns([]);
     setModalLoading(true);
     try {
-      const res = await axiosClient.get(`/admin/companies/${company._id}`);
-      const details = res.data.company || res.data;
+      const res = await axiosClient.get(`/companies/${company._id}`);
+      const details = res.data?.company || res.data;
       setSelectedCompany(details);
       setActiveInterns(
-        res.data.activeInterns ||
-          res.data.interns ||
-          details.activeInterns ||
+        res.data?.activeInterns ||
+          res.data?.interns ||
+          details?.activeInterns ||
           []
       );
     } catch (err) {
@@ -63,7 +64,7 @@ export default function Companies() {
   const handleApprove = async (companyId) => {
     setActionLoading(true);
     try {
-      await axiosClient.patch(`/admin/companies/${companyId}/approve`);
+      await axiosClient.patch(`/companies/${companyId}/approve`);
       setSelectedCompany(null);
       fetchCompanies();
     } catch (err) {
@@ -81,7 +82,7 @@ export default function Companies() {
 
     setActionLoading(true);
     try {
-      await axiosClient.delete(`/admin/companies/${companyId}`);
+      await axiosClient.delete(`/companies/${companyId}`);
       setSelectedCompany(null);
       fetchCompanies();
     } catch (err) {
@@ -91,30 +92,40 @@ export default function Companies() {
     }
   };
 
+  const isCompanyApproved = (c) =>
+    Boolean(c?.verified || c?.isApproved || c?.status === "Approved");
+
+  const getCompanyName = (c) => c?.company_name || c?.name || "Company";
+
+  const getCompanyEmail = (c) => c?.contact_email || c?.email || "";
+
   const industries = [
     "ALL",
     ...new Set(companies.map((c) => c.industry).filter(Boolean)),
   ];
 
   const filteredCompanies = companies.filter((c) => {
-    const isApproved = Boolean(c.isApproved || c.status === "Approved");
+    const approved = isCompanyApproved(c);
+    const name = getCompanyName(c).toLowerCase();
+    const email = getCompanyEmail(c).toLowerCase();
+    const location = (c.location || "").toLowerCase();
+    const query = search.toLowerCase();
+
     const matchesSearch =
-      (c.name || "").toLowerCase().includes(search.toLowerCase()) ||
-      (c.email || "").toLowerCase().includes(search.toLowerCase()) ||
-      (c.location || "").toLowerCase().includes(search.toLowerCase());
+      name.includes(query) ||
+      email.includes(query) ||
+      location.includes(query);
     const matchesIndustry =
       industryFilter === "ALL" || c.industry === industryFilter;
     const matchesStatus =
       statusFilter === "ALL" ||
-      (statusFilter === "APPROVED" && isApproved) ||
-      (statusFilter === "PENDING" && !isApproved);
+      (statusFilter === "APPROVED" && approved) ||
+      (statusFilter === "PENDING" && !approved);
 
     return matchesSearch && matchesIndustry && matchesStatus;
   });
 
-  const pendingCount = companies.filter(
-    (c) => !(c.isApproved || c.status === "Approved")
-  ).length;
+  const pendingCount = companies.filter((c) => !isCompanyApproved(c)).length;
 
   return (
     <div>
@@ -197,20 +208,22 @@ export default function Companies() {
                 </tr>
               ) : (
                 filteredCompanies.map((company) => {
-                  const isApproved = Boolean(
-                    company.isApproved || company.status === "Approved"
-                  );
+                  const approved = isCompanyApproved(company);
+                  const companyName = getCompanyName(company);
+                  const companyEmail = getCompanyEmail(company);
+                  const submittedDate = company.created_at || company.createdAt;
+
                   return (
                     <tr key={company._id}>
                       <td>
                         <div className="entity-cell">
                           <div className="entity-avatar">
-                            {(company.name || "C")[0].toUpperCase()}
+                            {companyName[0].toUpperCase()}
                           </div>
                           <div>
-                            <div className="font-semibold">{company.name}</div>
+                            <div className="font-semibold">{companyName}</div>
                             <div className="text-xs text-muted">
-                              {company.email || "No email provided"}
+                              {companyEmail || "No email provided"}
                             </div>
                           </div>
                         </div>
@@ -218,8 +231,8 @@ export default function Companies() {
                       <td>{company.industry || "Technology"}</td>
                       <td>{company.location || "Remote"}</td>
                       <td className="text-secondary">
-                        {company.createdAt
-                          ? new Date(company.createdAt).toLocaleDateString("en-US", {
+                        {submittedDate
+                          ? new Date(submittedDate).toLocaleDateString("en-US", {
                               month: "short",
                               day: "numeric",
                               year: "numeric",
@@ -229,10 +242,10 @@ export default function Companies() {
                       <td>
                         <span
                           className={`badge ${
-                            isApproved ? "badge-success" : "badge-warning"
+                            approved ? "badge-success" : "badge-warning"
                           }`}
                         >
-                          {isApproved ? "Approved" : "Approval Pending"}
+                          {approved ? "Approved" : "Approval Pending"}
                         </span>
                       </td>
                       <td className="text-right">
@@ -254,126 +267,144 @@ export default function Companies() {
       </div>
 
       {/* Review Organisation Modal */}
-      {selectedCompany && (
-        <div className="modal-backdrop">
-          <div className="card card-padded modal-card">
-            <div className="flex-between mb-3">
-              <div className="flex-row gap-2">
-                <div className="entity-avatar">
-                  {(selectedCompany.name || "C")[0].toUpperCase()}
+      {selectedCompany && (() => {
+        const approved = isCompanyApproved(selectedCompany);
+        const companyName = getCompanyName(selectedCompany);
+        const companyEmail = getCompanyEmail(selectedCompany);
+        const hasEmail = Boolean(companyEmail && companyEmail.trim());
+
+        return (
+          <div className="modal-backdrop">
+            <div className="card card-padded modal-card">
+              <div className="flex-between mb-3">
+                <div className="flex-row gap-2">
+                  <div className="entity-avatar">
+                    {companyName[0].toUpperCase()}
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold">{companyName}</h3>
+                    <span
+                      className={`badge ${
+                        approved ? "badge-success" : "badge-warning"
+                      }`}
+                    >
+                      {approved ? "Approved" : "Approval Pending"}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="text-lg font-bold">{selectedCompany.name}</h3>
-                  <span
-                    className={`badge ${
-                      selectedCompany.isApproved || selectedCompany.status === "Approved"
-                        ? "badge-success"
-                        : "badge-warning"
-                    }`}
-                  >
-                    {selectedCompany.isApproved || selectedCompany.status === "Approved"
-                      ? "Approved"
-                      : "Approval Pending"}
-                  </span>
-                </div>
-              </div>
 
-              <button
-                type="button"
-                onClick={() => setSelectedCompany(null)}
-                className="icon-btn"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="grid-2 subtle-box mb-3 text-sm">
-              <div className="flex-row gap-2">
-                <Mail size={15} className="text-muted" />
-                <span>{selectedCompany.email || "—"}</span>
-              </div>
-              <div className="flex-row gap-2">
-                <Briefcase size={15} className="text-muted" />
-                <span>{selectedCompany.industry || "Technology"}</span>
-              </div>
-              <div className="flex-row gap-2">
-                <MapPin size={15} className="text-muted" />
-                <span>{selectedCompany.location || "Remote"}</span>
-              </div>
-              <div className="flex-row gap-2">
-                <Users size={15} className="text-muted" />
-                <span>{activeInterns.length} Active Interns</span>
-              </div>
-            </div>
-
-            {selectedCompany.description && (
-              <div className="mb-3">
-                <div className="uppercase-label">Organisation Profile</div>
-                <p className="text-sm text-secondary">
-                  {selectedCompany.description}
-                </p>
-              </div>
-            )}
-
-            <div className="mb-3">
-              <div className="uppercase-label">
-                Students Currently Interning Here
-              </div>
-
-              {modalLoading ? (
-                <p className="text-sm text-muted">Loading active interns...</p>
-              ) : activeInterns.length === 0 ? (
-                <p className="text-sm text-muted subtle-box">
-                  No students currently placed at this organisation.
-                </p>
-              ) : (
-                <div className="flex-col gap-2">
-                  {activeInterns.map((item, idx) => (
-                    <div key={item._id || idx} className="bordered-item">
-                      <div>
-                        <div className="font-semibold">
-                          {item.student?.name || item.studentName || "Student"}
-                        </div>
-                        <div className="text-xs text-muted">
-                          {item.internship?.title || item.role || "Intern"}
-                        </div>
-                      </div>
-                      <span className="badge badge-success">Active</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="modal-footer">
-              <button
-                type="button"
-                className="btn btn-danger-outline"
-                disabled={actionLoading}
-                onClick={() => handleDeapproveAndCascade(selectedCompany._id)}
-              >
-                <Trash2 size={16} />
-                <span>De-approve & Delete</span>
-              </button>
-
-              {!(
-                selectedCompany.isApproved ||
-                selectedCompany.status === "Approved"
-              ) && (
                 <button
                   type="button"
-                  className="btn btn-primary"
-                  disabled={actionLoading}
-                  onClick={() => handleApprove(selectedCompany._id)}
+                  onClick={() => setSelectedCompany(null)}
+                  className="icon-btn"
                 >
-                  <CheckCircle2 size={16} />
-                  <span>{actionLoading ? "Approving..." : "Approve Organisation"}</span>
+                  <X size={20} />
                 </button>
+              </div>
+
+              {!approved && !hasEmail && (
+                <div className="alert-error mb-3">
+                  <span>Cannot approve: Company contact email is missing.</span>
+                </div>
               )}
+
+              <div className="grid-2 subtle-box mb-3 text-sm">
+                <div className="flex-row gap-2">
+                  <Mail size={15} className="text-muted" />
+                  <span>{companyEmail || "—"}</span>
+                </div>
+                <div className="flex-row gap-2">
+                  <Briefcase size={15} className="text-muted" />
+                  <span>{selectedCompany.industry || "Technology"}</span>
+                </div>
+                <div className="flex-row gap-2">
+                  <MapPin size={15} className="text-muted" />
+                  <span>{selectedCompany.location || "Remote"}</span>
+                </div>
+                <div className="flex-row gap-2">
+                  <Users size={15} className="text-muted" />
+                  <span>{activeInterns.length} Active Interns</span>
+                </div>
+                {selectedCompany.website && (
+                  <div className="flex-row gap-2">
+                    <Globe size={15} className="text-muted" />
+                    <span>{selectedCompany.website}</span>
+                  </div>
+                )}
+              </div>
+
+              {selectedCompany.description && (
+                <div className="mb-3">
+                  <div className="uppercase-label">Organisation Profile</div>
+                  <p className="text-sm text-secondary">
+                    {selectedCompany.description}
+                  </p>
+                </div>
+              )}
+
+              <div className="mb-3">
+                <div className="uppercase-label">
+                  Students Currently Interning Here
+                </div>
+
+                {modalLoading ? (
+                  <p className="text-sm text-muted">Loading active interns...</p>
+                ) : activeInterns.length === 0 ? (
+                  <p className="text-sm text-muted subtle-box">
+                    No students currently placed at this organisation.
+                  </p>
+                ) : (
+                  <div className="flex-col gap-2">
+                    {activeInterns.map((item, idx) => (
+                      <div key={item._id || idx} className="bordered-item">
+                        <div>
+                          <div className="font-semibold">
+                            {item.student?.student_name ||
+                              item.student?.name ||
+                              item.student_name ||
+                              item.studentName ||
+                              "Student"}
+                          </div>
+                          <div className="text-xs text-muted">
+                            {item.internship?.title || item.role || "Intern"}
+                          </div>
+                        </div>
+                        <span className="badge badge-success">Active</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-danger-outline"
+                  disabled={actionLoading}
+                  onClick={() => handleDeapproveAndCascade(selectedCompany._id)}
+                >
+                  <Trash2 size={16} />
+                  <span>De-approve & Delete</span>
+                </button>
+
+                {!approved && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={actionLoading || !hasEmail}
+                    onClick={() => handleApprove(selectedCompany._id)}
+                  >
+                    <CheckCircle2 size={16} />
+                    <span>
+                      {actionLoading ? "Approving..." : "Approve Organisation"}
+                    </span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
