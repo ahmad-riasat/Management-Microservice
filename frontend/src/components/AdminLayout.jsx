@@ -39,7 +39,6 @@ export default function AdminLayout() {
 
   return (
     <div className="app-shell">
-      {/* Left Sidebar */}
       <aside className="sidebar">
         <div>
           <div className="brand-logo">
@@ -67,26 +66,14 @@ export default function AdminLayout() {
         <div>
           <div className="help-box">
             <div className="help-box-icon">?</div>
-            <div style={{ fontSize: "0.85rem", fontWeight: 700 }}>
-              Need help?
-            </div>
-            <p
-              style={{
-                fontSize: "0.75rem",
-                color: "var(--text-secondary)",
-                margin: "0.2rem 0 0.5rem",
-              }}
-            >
+            <div className="help-box-title">Need help?</div>
+            <p className="help-box-text">
               Visit our help centre or contact support.
             </p>
             <a
               href="#support"
               onClick={(e) => e.preventDefault()}
-              style={{
-                fontSize: "0.75rem",
-                fontWeight: 600,
-                color: "var(--primary)",
-              }}
+              className="help-box-link"
             >
               Get support
             </a>
@@ -99,12 +86,10 @@ export default function AdminLayout() {
         </div>
       </aside>
 
-      {/* Main Content Wrapper */}
       <div className="main-area">
-        {/* Top Header */}
         <header className="topbar">
           <div className="global-search">
-            <Search size={16} color="var(--text-muted)" />
+            <Search size={16} />
             <input
               type="text"
               placeholder="Search internships, companies..."
@@ -114,27 +99,17 @@ export default function AdminLayout() {
           </div>
 
           <div className="topbar-right">
-            <button
-              type="button"
-              aria-label="Notifications"
-              style={{
-                background: "transparent",
-                border: "none",
-                cursor: "pointer",
-                color: "var(--text-secondary)",
-                display: "flex",
-              }}
-            >
+            <button type="button" aria-label="Notifications" className="icon-btn">
               <Bell size={19} />
             </button>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
+            <div className="flex-row gap-2">
               <div className="avatar-circle">{initials}</div>
               <div>
-                <div style={{ fontSize: "0.85rem", fontWeight: 600 }}>
+                <div className="text-sm font-semibold">
                   {admin?.name || "Platform Admin"}
                 </div>
-                <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                <div className="text-xs text-muted">
                   {admin?.role || "Administrator"}
                 </div>
               </div>
@@ -142,18 +117,16 @@ export default function AdminLayout() {
           </div>
         </header>
 
-        {/* Active Page Renders Here */}
         <main className="page-content">
           <Outlet />
         </main>
 
-        {/* Bottom Footer */}
         <footer className="app-footer">
-          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-            <strong style={{ color: "var(--text-primary)" }}>InternHub</strong>
+          <div className="flex-row gap-2">
+            <strong className="font-bold">InternHub</strong>
             <span>© 2026 InternHub. Built for better beginnings.</span>
           </div>
-          <div style={{ display: "flex", gap: "1.25rem" }}>
+          <div className="flex-row gap-4">
             <a href="#privacy" onClick={(e) => e.preventDefault()}>
               Privacy
             </a>
