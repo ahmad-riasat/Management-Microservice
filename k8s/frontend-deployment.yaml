@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: management-frontend
+  labels:
+    app: management-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: management-frontend
+  template:
+    metadata:
+      labels:
+        app: management-frontend
+    spec:
+      containers:
+        - name: management-frontend
+          image: management-frontend:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
